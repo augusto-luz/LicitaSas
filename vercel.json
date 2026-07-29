@@ -1,0 +1,20 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/scraper",
+      "schedule": "0 */6 * * *"
+    },
+    {
+      "path": "/api/cron/notificacoes-diarias",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/retencao-dados",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/lembretes-certidoes",
+      "schedule": "0 9 * * *"
+    }
+  ]
+}

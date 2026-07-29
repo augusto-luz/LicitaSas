@@ -1,0 +1,291 @@
+// ==========================================================
+// Schema do banco - Fase 1 (Curadoria) + tabelas base p/ Fase 2/3
+// Neon PostgreSQL. Colunas sensíveis (cnpj, telefone) são
+// gravadas já cifradas pela aplicação (ver src/lib/crypto.ts,
+// que usa pgcrypto/AES no lado do banco via função SQL).
+// ==========================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Plano {
+  LITE
+  PRO
+  PREMIUM
+  TRIAL
+}
+
+enum Role {
+  ADMIN
+  USER
+  TRIAL
+}
+
+enum StatusUsuario {
+  ATIVO
+  INATIVO
+  ANONIMIZADO
+  BLOQUEADO
+}
+
+enum StatusEdital {
+  NOVO
+  LIDO
+  IGNORADO
+  EM_ANALISE
+  FAVORITADO
+}
+
+enum StatusPagamento {
+  PENDENTE
+  ATIVO
+  CANCELADO
+  INADIMPLENTE
+}
+
+enum StatusItemChecklist {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDO
+  NAO_APLICAVEL
+}
+
+enum StatusCertidao {
+  VALIDA
+  VENCENDO
+  VENCIDA
+  NAO_CADASTRADA
+}
+
+model User {
+  id                String          @id @default(cuid())
+  email             String          @unique
+  emailVerified     DateTime?
+  name              String?
+  // Dados sensíveis: armazenados cifrados (bytes), nunca em texto puro.
+  cnpjEnc           Bytes?          @map("cnpj_enc")
+  telefoneEnc       Bytes?          @map("telefone_enc")
+  cnaes             String[]        @default([]) // CNAEs de interesse
+  regiao            String[]        @default([]) // UFs de interesse
+  raioAtuacaoKm     Int?            @map("raio_atuacao_km")
+  porte             String?         // MEI, ME, EPP, Médio, Grande
+  notificarWhatsapp Boolean         @default(false) @map("notificar_whatsapp")
+  role              Role            @default(TRIAL)
+  plano             Plano           @default(TRIAL)
+  status            StatusUsuario   @default(ATIVO)
+  consentimentoLgpd Boolean         @default(false) @map("consentimento_lgpd")
+  consentimentoData DateTime?       @map("consentimento_data")
+  loginFailedCount  Int             @default(0) @map("login_failed_count")
+  loginLockedUntil  DateTime?       @map("login_locked_until")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  lastActiveAt      DateTime        @default(now()) @map("last_active_at")
+
+  accounts          Account[]
+  sessions          Session[]
+  refreshTokens     SessaoRefresh[]
+  favoritos         EditalFavorito[]
+  analises          Analise[]
+  pagamentos        Pagamento[]
+  auditLogs         AuditLog[]
+  itensChecklist    ItemChecklistRegularizacao[]
+  certidoes         Certidao[]
+
+  @@map("users")
+}
+
+// Tabelas padrão do NextAuth
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// Refresh tokens de longa duração (7 dias) - guardados com HASH, nunca em claro
+model SessaoRefresh {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  tokenHash String   @map("token_hash") // sha256(token)
+  userAgent String?  @map("user_agent")
+  ip        String?
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessoes_refresh")
+}
+
+model Edital {
+  id                  String   @id @default(cuid())
+  orgao               String
+  uf                  String
+  modalidade          String   // Pregão, Concorrência, Dispensa, etc.
+  objeto               String  @db.Text
+  valorEstimado       Decimal? @map("valor_estimado") @db.Decimal(14, 2)
+  dataAbertura        DateTime? @map("data_abertura")
+  linkOriginal        String   @unique @map("link_original")
+  fonte               String   // ex: "comprasnet", "doe-sp"
+  cnaesRelacionados   String[] @default([]) @map("cnaes_relacionados")
+  hashConteudo        String?  @map("hash_conteudo") // p/ detectar mudanças no edital
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  favoritos EditalFavorito[]
+  analises  Analise[]
+
+  @@index([uf])
+  @@index([dataAbertura])
+  @@map("editais")
+}
+
+model EditalFavorito {
+  id        String       @id @default(cuid())
+  userId    String       @map("user_id")
+  editalId  String       @map("edital_id")
+  status    StatusEdital @default(NOVO)
+  notas     String?      @db.Text
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  edital Edital @relation(fields: [editalId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, editalId])
+  @@index([userId])
+  @@map("editais_favoritos")
+}
+
+// Fase 2 (estrutura já criada, uso liberado quando o módulo for ativado)
+model Analise {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  editalId     String   @map("edital_id")
+  resultadoJson Json    @map("resultado_json")
+  custoApiUsd  Decimal  @map("custo_api_usd") @db.Decimal(8, 4)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  edital Edital @relation(fields: [editalId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("analises")
+}
+
+model Pagamento {
+  id              String          @id @default(cuid())
+  userId          String          @map("user_id")
+  stripeCustomerId String?        @map("stripe_customer_id")
+  stripeSubId     String?         @map("stripe_subscription_id")
+  plano           Plano
+  status          StatusPagamento @default(PENDENTE)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("pagamentos")
+}
+
+// Log de auditoria - 90 dias de retenção (limpeza via cron)
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  acao      String   // ex: "login_failed", "analise_criada", "dados_exportados"
+  detalhes  Json?
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+// ==========================================================
+// Fase 3 — Onboarding e Regularização
+// ==========================================================
+
+// Progresso do usuário no checklist interativo (o catálogo de itens
+// é gerado dinamicamente em src/lib/regularizacao/catalogo.ts a partir
+// do perfil da empresa — aqui persistimos só o status de cada item).
+model ItemChecklistRegularizacao {
+  id          String              @id @default(cuid())
+  userId      String              @map("user_id")
+  itemChave   String              @map("item_chave") // chave estável do catálogo, ex: "sicaf_cadastro"
+  status      StatusItemChecklist @default(PENDENTE)
+  notas       String?             @db.Text
+  concluidoEm DateTime?           @map("concluido_em")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemChave])
+  @@index([userId])
+  @@map("itens_checklist_regularizacao")
+}
+
+// Certidões da empresa com data de vencimento, para lembretes automáticos
+model Certidao {
+  id             String         @id @default(cuid())
+  userId         String         @map("user_id")
+  tipo           String         // ex: "CND Federal", "FGTS", "Trabalhista", "Estadual", "Municipal"
+  numeroDocumento String?       @map("numero_documento")
+  dataEmissao    DateTime?      @map("data_emissao")
+  dataVencimento DateTime       @map("data_vencimento")
+  status         StatusCertidao @default(VALIDA)
+  ultimoLembrete DateTime?      @map("ultimo_lembrete") // evita reenviar o mesmo lembrete no mesmo dia
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([dataVencimento])
+  @@map("certidoes")
+}

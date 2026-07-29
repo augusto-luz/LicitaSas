@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import "./globals.css";
+import { Providers } from "@/components/Providers";
+import { Nav } from "@/components/Nav";
+
+export const metadata: Metadata = {
+  title: "Licita SaaS — Curadoria de Licitações Públicas",
+  description: "Curadoria automatizada de editais de licitações públicas brasileiras.",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="pt-BR">
+      <body>
+        <Providers>
+          <Nav />
+          {children}
+        </Providers>
+      </body>
+    </html>
+  );
+}

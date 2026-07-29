@@ -1,0 +1,46 @@
+{
+  "name": "licita-saas",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "lint": "next lint",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio",
+    "admin:grant": "tsx scripts/seed-admin.ts",
+    "scrape:local": "tsx src/lib/scraper/run-local.ts"
+  },
+  "dependencies": {
+    "@auth/prisma-adapter": "^2.7.4",
+    "@prisma/client": "^5.20.0",
+    "@upstash/ratelimit": "^2.0.3",
+    "@upstash/redis": "^1.34.0",
+    "bcryptjs": "^2.4.3",
+    "cheerio": "^1.0.0",
+    "dompurify": "^3.1.6",
+    "isomorphic-dompurify": "^2.16.0",
+    "jsdom": "^25.0.1",
+    "next": "^14.2.15",
+    "next-auth": "^4.24.8",
+    "nodemailer": "^6.9.15",
+    "openai": "^4.68.0",
+    "pdf-parse": "^1.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "resend": "^4.0.0",
+    "stripe": "^17.2.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.5",
+    "@types/react": "^18.3.11",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/nodemailer": "^6.4.16",
+    "prisma": "^5.20.0",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3"
+  }
+}
