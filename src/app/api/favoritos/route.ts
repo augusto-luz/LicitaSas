@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizeText } from "@/lib/sanitize";
 import { prisma } from "@/lib/db";
 import { requireUser, isNextResponse } from "@/lib/session";
 import { favoritoUpdateSchema } from "@/lib/validation";
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { editalId, status, notas } = parsed.data;
-  const cleanNotas = notas ? DOMPurify.sanitize(notas, { ALLOWED_TAGS: [] }) : undefined;
+  const cleanNotas = notas ? sanitizeText(notas) : undefined;
 
   const favorito = await prisma.editalFavorito.upsert({
     where: { userId_editalId: { userId: user.id, editalId } },

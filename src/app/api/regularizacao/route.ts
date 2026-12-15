@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizeText } from "@/lib/sanitize";
 import { prisma } from "@/lib/db";
 import { requireUser, isNextResponse } from "@/lib/session";
 import { catalogoParaPerfil } from "@/lib/regularizacao/catalogo";
@@ -47,7 +47,7 @@ export async function PUT(req: NextRequest) {
   }
 
   const { itemChave, status, notas } = parsed.data;
-  const cleanNotas = notas ? DOMPurify.sanitize(notas, { ALLOWED_TAGS: [] }) : undefined;
+  const cleanNotas = notas ? sanitizeText(notas) : undefined;
 
   const item = await prisma.itemChecklistRegularizacao.upsert({
     where: { userId_itemChave: { userId: user.id, itemChave } },

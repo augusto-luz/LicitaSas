@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizeText } from "@/lib/sanitize";
 import { prisma } from "@/lib/db";
 import { requireUser, isNextResponse } from "@/lib/session";
 import { perfilSchema } from "@/lib/validation";
@@ -43,7 +43,7 @@ export async function PUT(req: NextRequest) {
 
   const data = parsed.data;
   // Sanitização defensiva de campos de texto livre (nome), mesmo já validados pelo Zod
-  const cleanName = DOMPurify.sanitize(data.name, { ALLOWED_TAGS: [] });
+  const cleanName = sanitizeText(data.name);
 
   await prisma.user.update({
     where: { id: user.id },
