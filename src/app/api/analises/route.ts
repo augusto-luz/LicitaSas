@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Admin usa o limite mais alto (PREMIUM) mesmo que o campo `plano` não esteja setado como tal
-  const limiter = getAnaliseLimiter(user.role === "ADMIN" ? "PREMIUM" : user.plano);
+  const limiter = getAnaliseLimiter(user.role === "ADMIN" || user.plano === "TRIAL" ? "PREMIUM" : user.plano);
   const limitResult = await limiter.limit(`analise:${user.id}`);
   const headers = rateLimitHeaders(limitResult);
 
